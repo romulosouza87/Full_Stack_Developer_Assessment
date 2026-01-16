@@ -2,436 +2,110 @@
     ViewData["Title"] = "Crypto Price Tracker";
 }
 
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"]</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+<h1>Crypto Price Tracker</h1>
 
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
-        }
+<button id="update-prices-btn" style="padding:10px 20px; margin-bottom:20px;">
+    🔄 Update Prices
+</button>
+<span id="update-status" style="margin-left:15px; font-weight:bold;"></span>
 
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-        }
+<table id="crypto-table" border="1" cellpadding="10" cellspacing="0" style="width:100%; border-collapse:collapse;">
+    <thead style="background-color:#f5f5f5;">
+        <tr>
+            <th>Icon</th>
+            <th>Name</th>
+            <th>Symbol</th>
+            <th>Price (USD)</th>
+            <th>Trend</th>
+            <th>Last Updated</th>
+        </tr>
+    </thead>
+    <tbody id="crypto-table-body">
+        <!-- JS will populate rows here -->
+    </tbody>
+</table>
 
-        h1 {
-            color: white;
-            text-align: center;
-            margin-bottom: 30px;
-            font-size: 2.5em;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
-        }
+<script>
+async function fetchLatestPrices() {
+    try {
+        const res = await fetch('/api/crypto/latest-prices');
+        const prices = await res.json();
 
-        .controls {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            gap: 15px;
-            margin-bottom: 30px;
-        }
+        const tableBody = document.getElementById('crypto-table-body');
+        tableBody.innerHTML = ''; // Clear old rows
 
-        #updateBtn {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: none;
-            padding: 15px 30px;
-            font-size: 16px;
-            font-weight: bold;
-            border-radius: 8px;
-            cursor: pointer;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
-            transition: all 0.3s ease;
-            min-width: 150px;
-        }
+        prices.forEach(p => {
+            const name = p.name || 'Unknown';
+            const symbol = (p.symbol || '').toUpperCase();
+            const price = p.currentPrice != null ? p.currentPrice : 0;
+            const iconUrl = p.iconUrl || '';
+            const lastUpdated = p.lastUpdated ? new Date(p.lastUpdated).toLocaleString() : 'N/A';
 
-        #updateBtn:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
-        }
-
-        #updateBtn:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-        }
-
-        #updateBtn.loading {
-            position: relative;
-            color: transparent;
-        }
-
-        #updateBtn.loading::after {
-            content: "";
-            position: absolute;
-            width: 20px;
-            height: 20px;
-            top: 50%;
-            left: 50%;
-            margin-left: -10px;
-            margin-top: -10px;
-            border: 3px solid #ffffff;
-            border-radius: 50%;
-            border-top-color: transparent;
-            animation: spin 0.8s linear infinite;
-        }
-
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-
-        #statusMessage {
-            padding: 12px 20px;
-            border-radius: 8px;
-            font-weight: 500;
-            min-width: 200px;
-            text-align: center;
-            animation: slideIn 0.3s ease;
-        }
-
-        @keyframes slideIn {
-            from {
-                opacity: 0;
-                transform: translateY(-10px);
+            // Trend calculation
+            let trend = '➖';
+            if (p.previousPrice != null) {
+                if (price > p.previousPrice) trend = '🔼';
+                else if (price < p.previousPrice) trend = '🔽';
             }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
 
-        #statusMessage.success {
-            background-color: #4caf50;
-            color: white;
-        }
-
-        #statusMessage.error {
-            background-color: #f44336;
-            color: white;
-        }
-
-        #statusMessage.info {
-            background-color: #2196f3;
-            color: white;
-        }
-
-        .crypto-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-            gap: 20px;
-            margin-top: 20px;
-        }
-
-        .crypto-card {
-            background: white;
-            border-radius: 12px;
-            padding: 25px;
-            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
-            transition: all 0.3s ease;
-            animation: fadeIn 0.5s ease;
-        }
-
-        @keyframes fadeIn {
-            from {
-                opacity: 0;
-                transform: translateY(20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .crypto-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 12px 35px rgba(0,0,0,0.2);
-        }
-
-        .crypto-header {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-            margin-bottom: 20px;
-        }
-
-        .crypto-icon {
-            width: 50px;
-            height: 50px;
-            border-radius: 50%;
-            object-fit: cover;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-        }
-
-        .crypto-name-section {
-            flex: 1;
-        }
-
-        .crypto-name {
-            font-size: 1.3em;
-            font-weight: bold;
-            color: #333;
-            margin-bottom: 5px;
-        }
-
-        .crypto-symbol {
-            font-size: 0.9em;
-            color: #666;
-            text-transform: uppercase;
-        }
-
-        .crypto-price {
-            font-size: 2em;
-            font-weight: bold;
-            color: #667eea;
-            margin-bottom: 10px;
-        }
-
-        .crypto-currency {
-            font-size: 0.9em;
-            color: #999;
-            margin-left: 5px;
-        }
-
-        .crypto-trend {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 15px;
-            font-size: 1.1em;
-        }
-
-        .trend-up {
-            color: #4caf50;
-        }
-
-        .trend-down {
-            color: #f44336;
-        }
-
-        .trend-neutral {
-            color: #999;
-        }
-
-        .percentage-change {
-            font-weight: 600;
-        }
-
-        .crypto-updated {
-            font-size: 0.85em;
-            color: #666;
-            margin-top: 15px;
-            padding-top: 15px;
-            border-top: 1px solid #eee;
-        }
-
-        .loading-container {
-            text-align: center;
-            padding: 40px;
-            color: white;
-            font-size: 1.2em;
-        }
-
-        .empty-state {
-            text-align: center;
-            padding: 60px 20px;
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
-        }
-
-        .empty-state h2 {
-            color: #666;
-            margin-bottom: 10px;
-        }
-
-        .empty-state p {
-            color: #999;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>💰 Crypto Price Tracker</h1>
-        
-        <div class="controls">
-            <button id="updateBtn">Update Prices</button>
-            <div id="statusMessage" style="display: none;"></div>
-        </div>
-
-        <div id="cryptoContainer">
-            <div class="loading-container">
-                <p>Loading cryptocurrency data...</p>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        // Load data on page load
-        document.addEventListener('DOMContentLoaded', loadCryptoData);
-
-        // Update button click handler
-        document.getElementById('updateBtn').addEventListener('click', async () => {
-            const btn = document.getElementById('updateBtn');
-            const statusMsg = document.getElementById('statusMessage');
-            
-            btn.disabled = true;
-            btn.classList.add('loading');
-            statusMsg.style.display = 'none';
-
-            try {
-                const response = await fetch('/api/crypto/update-prices', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    }
-                });
-
-                const data = await response.json();
-                
-                if (response.ok && data.success) {
-                    showStatus('✅ Prices updated successfully!', 'success');
-                    // Reload data after successful update
-                    setTimeout(loadCryptoData, 500);
-                } else {
-                    showStatus(`❌ ${data.message || 'Failed to update prices'}`, 'error');
-                }
-            } catch (error) {
-                showStatus(`❌ Error: ${error.message}`, 'error');
-            } finally {
-                btn.disabled = false;
-                btn.classList.remove('loading');
-            }
-        });
-
-        // Load cryptocurrency data
-        async function loadCryptoData() {
-            const container = document.getElementById('cryptoContainer');
-            container.innerHTML = '<div class="loading-container"><p>Loading cryptocurrency data...</p></div>';
-
-            try {
-                const response = await fetch('/api/crypto/latest-prices');
-                const data = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(data.message || 'Failed to load data');
-                }
-
-                if (data.length === 0) {
-                    container.innerHTML = `
-                        <div class="empty-state">
-                            <h2>No cryptocurrency data available</h2>
-                            <p>Click "Update Prices" to fetch the latest prices from CoinGecko.</p>
-                        </div>
-                    `;
-                    return;
-                }
-
-                container.innerHTML = '<div class="crypto-grid"></div>';
-                const grid = container.querySelector('.crypto-grid');
-
-                data.forEach((crypto, index) => {
-                    const card = createCryptoCard(crypto, index);
-                    grid.appendChild(card);
-                });
-            } catch (error) {
-                container.innerHTML = `
-                    <div class="empty-state">
-                        <h2>Error loading data</h2>
-                        <p>${error.message}</p>
-                    </div>
-                `;
-            }
-        }
-
-        // Create a cryptocurrency card
-        function createCryptoCard(crypto, index) {
-            const card = document.createElement('div');
-            card.className = 'crypto-card';
-            card.style.animationDelay = `${index * 0.1}s`;
-
-            const trendClass = crypto.Trend === '🔼' ? 'trend-up' : 
-                              crypto.Trend === '🔽' ? 'trend-down' : 'trend-neutral';
-
-            const percentageDisplay = crypto.PercentageChange !== null 
-                ? `<span class="percentage-change">(${crypto.PercentageChange >= 0 ? '+' : ''}${crypto.PercentageChange.toFixed(2)}%)</span>`
-                : '';
-
-            const iconUrl = crypto.IconUrl || 'https://via.placeholder.com/50';
-
-            const lastUpdated = crypto.LastUpdated 
-                ? convertToLocalTime(crypto.LastUpdated)
-                : 'Never';
-
-            card.innerHTML = `
-                <div class="crypto-header">
-                    <img src="${iconUrl}" alt="${crypto.Name}" class="crypto-icon" onerror="this.src='https://via.placeholder.com/50'">
-                    <div class="crypto-name-section">
-                        <div class="crypto-name">${crypto.Name}</div>
-                        <div class="crypto-symbol">${crypto.Symbol}</div>
-                    </div>
-                </div>
-                <div class="crypto-price">
-                    $${crypto.Price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    <span class="crypto-currency">${crypto.Currency}</span>
-                </div>
-                <div class="crypto-trend ${trendClass}">
-                    <span>${crypto.Trend}</span>
-                    ${percentageDisplay}
-                </div>
-                <div class="crypto-updated">
-                    <strong>Last Updated:</strong> ${lastUpdated}
-                </div>
+            const row = `
+                <tr>
+                    <td><img src="${iconUrl}" alt="${name}" width="30"></td>
+                    <td>${name}</td>
+                    <td>${symbol}</td>
+                    <td>$${price.toLocaleString()}</td>
+                    <td style="text-align:center;">${trend}</td>
+                    <td>${lastUpdated}</td>
+                </tr>
             `;
+            tableBody.insertAdjacentHTML('beforeend', row);
+        });
+    } catch (err) {
+        console.error('Error fetching prices:', err);
+        alert('Failed to load crypto prices. Check console.');
+    }
+}
 
-            return card;
+async function updatePrices() {
+    const status = document.getElementById('update-status');
+    status.textContent = 'Updating... ⏳';
+
+    try {
+        const res = await fetch('/api/crypto/update-prices', { method: 'POST' });
+        const result = await res.json();
+
+        if (result.success) {
+            status.textContent = '✅ Prices updated successfully!';
+        } else {
+            status.textContent = '⚠️ Update failed: ' + (result.message || '');
         }
 
-        // Convert UTC datetime to local timezone
-        function convertToLocalTime(utcDateString) {
-            try {
-                const date = new Date(utcDateString);
-                if (isNaN(date.getTime())) {
-                    return 'Invalid date';
-                }
-                return date.toLocaleString('en-US', {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                    timeZoneName: 'short'
-                });
-            } catch (error) {
-                return 'Invalid date';
-            }
-        }
+        // Refresh the table after updating
+        await fetchLatestPrices();
+    } catch (err) {
+        console.error('Error updating prices:', err);
+        status.textContent = '❌ Failed to update prices';
+    }
+}
 
-        // Show status message
-        function showStatus(message, type) {
-            const statusMsg = document.getElementById('statusMessage');
-            statusMsg.textContent = message;
-            statusMsg.className = type;
-            statusMsg.style.display = 'block';
+// Hook the button
+document.getElementById('update-prices-btn').addEventListener('click', updatePrices);
 
-            // Auto-hide success messages after 3 seconds
-            if (type === 'success') {
-                setTimeout(() => {
-                    statusMsg.style.display = 'none';
-                }, 3000);
-            }
-        }
-    </script>
-</body>
-</html>
+// Load prices on page load
+fetchLatestPrices();
+</script>
+
+<style>
+#crypto-table th, #crypto-table td {
+    text-align: left;
+    padding: 10px;
+}
+
+#crypto-table tr:nth-child(even) {
+    background-color: #f9f9f9;
+}
+
+#crypto-table img {
+    vertical-align: middle;
+}
+</style>
